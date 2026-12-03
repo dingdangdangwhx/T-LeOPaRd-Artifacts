@@ -1,0 +1,16 @@
+import json
+from compute import RF, at_bits, sqrt, pi
+from ternary_screen import cost
+
+rows=[at_bits(mode,23,200,56,'malicious',(34,35),two_bundles=True)
+      for mode in ('POPRF','OPRF')]
+r=rows[-1]
+assert all((x['q'],x['m'],x['ell'],x['s0'],x['sigma_es']) ==
+           (r['q'],r['m'],r['ell'],r['s0'],r['sigma_es']) for x in rows)
+costs={name: cost(dim*64,sd,r['q'],secret) for name,dim,sd,secret in [
+    ('key',r['m'],RF(r['s0'])/sqrt(2*RF(pi)),(-1,1)),
+    ('epoch',r['m'],RF(r['sigma_es']),(-1,1)),
+    ('client',r['ell'],RF('.5'),(0,1))]}
+print(json.dumps(dict(protocol=rows,legacy_costs=costs),indent=2))
+assert all(min(min(v.values()) for v in item.values()) >= 128 for item in costs.values())
+assert all(row['passes'] for row in rows)

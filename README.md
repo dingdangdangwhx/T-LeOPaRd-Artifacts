@@ -1,0 +1,52 @@
+# T-LeOPaRd Artifact
+
+Artifact for **T-LeOPaRd: Efficient Threshold Oblivious PRFs from Lattices**.
+It contains parameter-selection scripts and C implementations of 2-out-of-3
+T-LeOPaRd, with and without zero-knowledge proofs.
+
+| Setting | Partial modulus | Plain modulus | Correctness level | Uses per server and epoch |
+|---|---|---|---:|---:|
+| Malicious | 2^56 - 27 | 2^56 - 27 | 23 | 200 |
+| Semi-honest | 2^56 - 27 | 2^64 - 59 | 32 | 1 |
+
+## Requirements
+
+Linux x86-64 with AVX2, AES-NI, and AVX-512F/BW/DQ/VL. The proof and arithmetic
+dependencies are included. Build on the target machine. On Ubuntu:
+
+```sh
+sudo apt install build-essential cmake python3 libgmp-dev libmpfr-dev util-linux procps
+```
+
+## Benchmark
+
+```sh
+./run.sh
+```
+
+The script builds and runs all four profiles. It discards one warmup and
+reports the arithmetic mean of three runs per profile, checking that Finalize
+matches Eval. Malicious runs use fresh randomness, eight gadget digits and a
+rejection batch of eight; all attempts count. The quorum regression checks
+are not timed as benchmark runs. Override the defaults with, for example,
+`RUNS=5 OMP_NUM_THREADS=8 ./run.sh`.
+
+Raw measurements and `summary.{csv,json,md}` are saved in
+`results/<timestamp>/`. The summary includes the time and communication of
+each algorithm and breakdowns for malicious Request and BlindEval. Request
+counts one message including the client commitment. BlindEval counts one
+online server, including independent request verification. PreProc is per
+server and per epoch, before amortization. KB means 1024 bytes.
+
+## Parameters
+
+The benchmark uses the included parameter headers. SageMath is required
+only to recompute the parameter screens or regenerate the server headers:
+
+```sh
+make paper-parameters
+make proof-parameters
+```
+
+Protocol tools are in `src/protocol/`, parameter scripts in `parameters/`,
+and the proof and arithmetic backends in `src/lazer/` and `third_party/`.
