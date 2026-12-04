@@ -25,8 +25,10 @@ class NoiseBudgets:
 SAMPLE_TAIL_BITS = 128
 
 
-def gaussian_l2(width, dimension, tail_bits=SAMPLE_TAIL_BITS):
+def gaussian_l2(width, dimension, tail_bits=SAMPLE_TAIL_BITS, *, closed_form=False):
     n, t = RF(dimension), RF(tail_bits)*RF(log(2))
+    if closed_form:
+        return RF(width)*sqrt((n+2*sqrt(n*t)+2*t)/(2*RF(pi)))
     # Optimize the same chi-square MGF dominance bound instead of the
     # Laurent-Massart closed-form relaxation. Keep the feasible endpoint.
     lo, hi = n, n+2*sqrt(n*t)+2*t+1
@@ -39,14 +41,14 @@ def gaussian_l2(width, dimension, tail_bits=SAMPLE_TAIL_BITS):
     return RF(width)*sqrt((hi+RF(2)**-100)/(2*RF(pi)))
 
 
-def noise_budgets(s, s1, rows, h, d, digit_base=None, tail_bits=SAMPLE_TAIL_BITS):
+def noise_budgets(s, s1, rows, h, d, digit_base=None, tail_bits=SAMPLE_TAIL_BITS, *, closed_form=False):
     """Two balanced digits; bounds include reconstruction relaxation.
 
     B1 >= ||d0|| + base*||d1|| covers every accepted digit witness.
     It is not the smaller norm of the honestly sampled online error.
     """
-    bs = ceil(gaussian_l2(s, rows*d, tail_bits))
-    honest = gaussian_l2(s1, h*d, tail_bits)
+    bs = ceil(gaussian_l2(s, rows*d, tail_bits, closed_form=closed_form))
+    honest = gaussian_l2(s1, h*d, tail_bits, closed_form=closed_form)
     base = Integer(digit_base) if digit_base is not None else max(
         Integer(2), ceil(sqrt(2*honest/sqrt(RF(h*d)))))
     if base < 2:

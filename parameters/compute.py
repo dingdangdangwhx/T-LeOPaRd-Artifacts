@@ -42,7 +42,7 @@ def modulus(bits):
     return Integer(2) ** bits - offset
 
 
-def at_bits(mode, kappa, sessions, bits, security_model, fixed_ranks=None, *, query_cap=None, two_bundles=False):
+def at_bits(mode, kappa, sessions, bits, security_model, fixed_ranks=None, *, query_cap=None, two_bundles=False, closed_form=False):
     q, d, h, p = modulus(bits), Integer(64), Integer(1), Integer(4)
     q_s = max_queries_per_input(mode, Integer(kappa))
     if query_cap is not None:
@@ -78,7 +78,7 @@ def at_bits(mode, kappa, sessions, bits, security_model, fixed_ranks=None, *, qu
     conservative_q = correctness_modulus_bound(
         Integer(kappa), p, d, m, ell, h, s, s1, Integer(1), SHARING,
     )
-    bounds = noise_budgets(s, s1, m + ell, h, d)
+    bounds = noise_budgets(s, s1, m + ell, h, d, closed_form=closed_form)
     bs = 2 * bounds.preprocessing
     if two_bundles and (security_model != "malicious" or (SHARING.N, SHARING.T) != (3,2)):
         raise ValueError("bundle bound requires exactly two unit-weight certified aggregate replies")

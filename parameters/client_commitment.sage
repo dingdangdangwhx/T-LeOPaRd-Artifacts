@@ -5,20 +5,24 @@ import json
 import os
 import sys
 sys.path.insert(0,os.path.dirname(os.path.realpath(__file__)))
-from client_screen import configured
+q64 = '--q64' in sys.argv
+if q64:
+    from client_screen64 import calculate as configured
+else:
+    from client_screen import configured
 load(os.path.join(os.path.dirname(os.path.realpath(__file__)),
                   "../third_party/estimator.py"))
-q = Integer(16381)
+q = Integer(65437 if q64 else 16381)
 k = 14
 d = 64
-message_rank = 69
+message_rank = 79 if q64 else 69
 dim = (2*k+message_rank)*d
 opening_sq = Integer(dim)
 mu = q//2
 error_sq = (2*k*d+1)*opening_sq
 assert is_prime(q)
 assert 4*error_sq < mu**2
-main_q = Integer(2)**56-27
+main_q = (Integer(2)**64-59) if q64 else (Integer(2)**56-27)
 assert is_prime(main_q)
 P = (q-1)//2
 residual = k*d*P+1+mu+P
@@ -44,7 +48,7 @@ weak_quotient_bound = 2*response_bound
 lifted_bound = 2*challenge_eta*ceil(sqrt(d))*residual+q*weak_quotient_bound
 # The residual is already congruent to zero, not an unknown centered residue.
 # Every integer coefficient with absolute value strictly below q is then zero.
-assert lifted_bound < main_q
+assert (2 if q64 else 1)*lifted_bound < main_q
 fake_quotient = inverse_mod(q,main_q)
 for coeff in range(1,17):
     value = (coeff*fake_quotient)%main_q
@@ -63,7 +67,7 @@ result = {"q":int(q), "rank":k, "message_rank":message_rank,
           "weak_quotient_bound":int(weak_quotient_bound),
           "lift_residual_bound":int(lifted_bound),
           "resultant_squared_row_bound":63*16**2,
-          "lifting_margin_ratio":float(main_q/lifted_bound),
+          "lifting_margin_ratio":float(main_q/((2 if q64 else 1)*lifted_bound)),
           "security_scope":"algebra checks and legacy lattice estimator only"}
 result["lwe"] = {}
 for label, model in [("enum", BKZ.enum), ("sieve", BKZ.sieve)]:

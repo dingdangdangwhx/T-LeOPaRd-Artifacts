@@ -4,10 +4,14 @@ Artifact for **T-LeOPaRd: Efficient Threshold Oblivious PRFs from Lattices**.
 It contains parameter-selection scripts and C implementations of 2-out-of-3
 T-LeOPaRd, with and without zero-knowledge proofs.
 
-| Setting | Partial modulus | Plain modulus | Correctness level | Uses per server and epoch |
-|---|---|---|---:|---:|
-| Malicious | 2^56 - 27 | 2^56 - 27 | 23 | 200 |
-| Semi-honest | 2^56 - 27 | 2^64 - 59 | 32 | 1 |
+| Benchmark ID | Setting | Mode | Modulus | Correctness (kappa) | Uses per server and epoch (K) |
+|---|---|---|---|---:|---:|
+| `qp200` | Malicious | Partial | 2^56 - 27 | 23 | 200 |
+| `qf200` | Malicious | Plain | 2^56 - 27 | 23 | 200 |
+| `partial200` | Malicious | Partial | 2^64 - 59 | 30 | 200 |
+| `plain1024` | Malicious | Plain | 2^64 - 59 | 29 | 1024 |
+| `semi_partial56` | Semi-honest | Partial | 2^56 - 27 | 32 | 1 |
+| `semi_plain64` | Semi-honest | Plain | 2^64 - 59 | 32 | 1 |
 
 ## Requirements
 
@@ -24,7 +28,7 @@ sudo apt install build-essential cmake python3 libgmp-dev libmpfr-dev util-linux
 ./run.sh
 ```
 
-The script builds and runs all four profiles. It discards one warmup and
+The script builds and runs all six profiles. It discards one warmup and
 reports the arithmetic mean of three runs per profile, checking that Finalize
 matches Eval. Malicious runs use fresh randomness, eight gadget digits and a
 rejection batch of eight; all attempts count. The quorum regression checks

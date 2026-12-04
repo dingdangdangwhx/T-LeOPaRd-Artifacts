@@ -1,8 +1,10 @@
 """Extraction CRS: trapdoor entries have coefficient magnitude at most one."""
-import contextlib, io, json, os
+import contextlib, io, json, os, sys
 root=os.path.dirname(os.path.realpath(__file__))
 load(os.path.join(root,'../third_party/estimator.py'))
 q,qc,k,m,d=2**56-27,4194301,16,34,64
+if '--q64' in sys.argv:
+    q,m=2**64-59,39
 open_sq=4*(2*k+m)*d
 key_sq=4*m*d
 component_open_sq=(2*k+m)*d

@@ -106,8 +106,13 @@
 #endif
 #define RBIT_ARP_ROWS 2
 #define RBIT_CONST_ROWS LIFTS
+#if LOGQ == 64 && !LEOPARD_PROOF_FREE
+#define RBIT_ARP_LOGSIGMA 20
+#define RBIT_ARP_LIMIT ((int64_t)1<<24)
+#else
 #define RBIT_ARP_LOGSIGMA 17
 #define RBIT_ARP_LIMIT ((int64_t)1<<20)
+#endif
 #define RBIT_ARP_SIGMA (1.55*(1ULL<<RBIT_ARP_LOGSIGMA))
 #ifndef LNP22_PROVE_X_BITS
 #define LNP22_PROVE_X_BITS 1
@@ -229,6 +234,8 @@ enum {
 #ifndef UMC_MODP
 #if LEOPARD_PROOF_FREE
 #define UMC_MODP 769
+#elif LOGQ == 64
+#define UMC_MODP 65437
 #else
 #define UMC_MODP 16381
 #endif
@@ -255,8 +262,8 @@ enum {
 #endif
 
 #if !LEOPARD_PROOF_FREE
-_Static_assert(LOGQ == 56 && UMC_MODP == 16381 && UMC_N == 14 && UMC_K == 14,
-               "compact lifting requires the q56 screen");
+_Static_assert(((LOGQ == 56 && UMC_MODP == 16381) || (LOGQ == 64 && UMC_MODP == 65437))
+               && UMC_N == 14 && UMC_K == 14, "unsupported compact lifting parameters");
 #else
 _Static_assert(LOGQ == 56 || LOGQ == 64, "unsupported proof-free profile");
 #endif
@@ -1510,7 +1517,11 @@ static int prepare_rbit_constcheck(selector_lnp22_ctx *ctx, const polx *s2) {
 
   polxvec_almostuniform(ctx->rbit_const_Bg,ctx->rbit_const_lambda * ctx->m2,
                         ctx->selector_chal_seed,NONCE_RBIT_CONST_BG_BASE);
+#if LOGQ == 64 && !LEOPARD_PROOF_FREE
+  if(RBIT_ARP_SIGMA < 10*sqrt(RBIT_ARP_ROWS*N)*ctx->rhat_bits_len)
+#else
   if(RBIT_ARP_SIGMA < 10*sqrt(RBIT_ARP_ROWS*N)*1100 || ctx->rhat_bits_len!=10624)
+#endif
     return 1;
   for(size_t attempt=0;attempt<10000;attempt++) {
   sample_gaussian_polxvec(&ctx->rbit_const_g[RBIT_CONST_ROWS],yarp,
@@ -1560,9 +1571,11 @@ static int prepare_rbit_constcheck(selector_lnp22_ctx *ctx, const polx *s2) {
   }
   polxvec_centered_to_i64(zarp,&ctx->rbit_const_h[RBIT_CONST_ROWS],RBIT_ARP_ROWS);
   for(size_t i=0;i<RBIT_ARP_ROWS*N;i++) shift[i]=zarp[i]-yarp[i];
+#if LOGQ != 64 || LEOPARD_PROOF_FREE
   int shift_ok=1;
   for(size_t i=0;i<RBIT_ARP_ROWS*N;i++) if(llabs(shift[i])>1100) shift_ok=0;
   if(!shift_ok) continue;
+#endif
   if(validate_rbit_const_transcript(ctx) ||
      reject_standard_polxvec(zarp,shift,RBIT_ARP_ROWS*N,RBIT_ARP_SIGMA,10,
                              ctx->private_seed,0x4152505200000000ULL+attempt))

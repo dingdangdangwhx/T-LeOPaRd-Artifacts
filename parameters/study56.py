@@ -1,9 +1,17 @@
 import json
+import sys
 from compute import RF, at_bits, sqrt, pi
 from ternary_screen import cost
 
 rows=[at_bits(mode,23,200,56,'malicious',(34,35),two_bundles=True)
       for mode in ('POPRF','OPRF')]
+if sys.argv[1:] == ['--q64']:
+    rows=[at_bits(mode,k,K,64,'malicious',(39,40),two_bundles=two,closed_form=True)
+          for mode,k,K,two in [('POPRF',30,200,False),('OPRF',29,1024,True)]]
+    assert [(x['B_s'], x['digit_base'], x['B_1']) for x in rows] == [
+        (2012,710,2017820), (2012,1419,8058497)]
+elif sys.argv[1:]:
+    raise SystemExit("expected --q64 or no arguments")
 r=rows[-1]
 assert all((x['q'],x['m'],x['ell'],x['s0'],x['sigma_es']) ==
            (r['q'],r['m'],r['ell'],r['s0'],r['sigma_es']) for x in rows)

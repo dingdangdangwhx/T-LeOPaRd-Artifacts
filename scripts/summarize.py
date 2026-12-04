@@ -1,4 +1,4 @@
-"""Summarize the four artifact benchmarks using only the Python standard library."""
+"""Summarize the artifact benchmarks using only the Python standard library."""
 import csv
 import json
 import math
@@ -9,10 +9,13 @@ from pathlib import Path
 ALGORITHMS = ("Setup", "KeyGen", "PreProc",
               "Request", "BlindEval", "Finalize", "Eval")
 PROFILES = {
-    "qp200": ("Malicious", "Partial", 56, 34, 35),
-    "qf200": ("Malicious", "Plain", 56, 34, 35),
-    "semi_partial56": ("Semi-honest", "Partial", 56, 32, 35),
-    "semi_plain64": ("Semi-honest", "Plain", 64, 37, 40),
+    # Setting, mode, modulus bits, m, ell, correctness level, epoch limit.
+    "qp200": ("Malicious", "Partial", 56, 34, 35, 23, 200),
+    "qf200": ("Malicious", "Plain", 56, 34, 35, 23, 200),
+    "partial200": ("Malicious", "Partial", 64, 39, 40, 30, 200),
+    "plain1024": ("Malicious", "Plain", 64, 39, 40, 29, 1024),
+    "semi_partial56": ("Semi-honest", "Partial", 56, 32, 35, 32, 1),
+    "semi_plain64": ("Semi-honest", "Plain", 64, 37, 40, 32, 1),
 }
 
 
@@ -44,7 +47,7 @@ def semi_runs(path, expected):
     for row in rows:
         if row["correctness"] != "PASS" or row["quorums"] != 3 or row["proofs_executed"] != 0:
             raise ValueError(f"proof-free correctness failed: {path.name}")
-        if (row["logq"], row["m"], row["ell"]) != expected[2:]:
+        if (row["logq"], row["m"], row["ell"]) != expected[2:5]:
             raise ValueError(f"unexpected profile: {path.name}")
         if len(row["seconds"]) != len(ALGORITHMS) or len(row["bytes"]) != len(ALGORITHMS):
             raise ValueError("incomplete proof-free measurements")
@@ -84,7 +87,7 @@ def main():
         if len(rows) != count:
             raise ValueError(f"wrong run count: {name}")
         profiles[name] = {"setting": info[0], "profile": info[1], "logq": info[2],
-                          "m": info[3], "ell": info[4], "correctness": "PASS",
+                          "m": info[3], "ell": info[4], "kappa": info[5], "K": info[6], "correctness": "PASS",
                           "mean": aggregate(rows), "runs": rows, "id": name}
 
     scope = ("BlindEval: per-server mean, independent request verification, sequential server proofs. "
@@ -96,10 +99,10 @@ def main():
     (root / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     with (root / "summary.csv").open("w", newline="") as stream:
         writer = csv.writer(stream)
-        writer.writerow(("setting", "profile", "logq", "algorithm", "mean_seconds", "mean_bytes", "mean_KB", "correctness", "runs", "scope"))
+        writer.writerow(("id", "setting", "profile", "logq", "kappa", "K", "algorithm", "mean_seconds", "mean_bytes", "mean_KB", "correctness", "runs", "scope"))
         for value in profiles.values():
             for algorithm in ALGORITHMS:
-                writer.writerow((value["setting"], value["profile"], value["logq"], algorithm,
+                writer.writerow((value["id"], value["setting"], value["profile"], value["logq"], value["kappa"], value["K"], algorithm,
                                  value["mean"]["seconds"][algorithm], value["mean"]["bytes"][algorithm],
                                  value["mean"]["bytes"][algorithm] / 1024, "PASS", count,
                                  "in-process" if value["setting"] == "Semi-honest" else "fresh-epoch"))
@@ -109,7 +112,7 @@ def main():
     tables = []
     for value in profiles.values():
         mean = value["mean"]
-        table = [f"## {value['setting']} / {value['profile']} (q{value['logq']})", "",
+        table = [f"## {value['setting']} / {value['profile']} (q{value['logq']}, kappa={value['kappa']}, K={value['K']}; `{value['id']}`)", "",
                  "| Algorithm | Time (ms) | Communication (KB) |", "|---|---:|---:|"]
         for algorithm in ALGORITHMS:
             table.append(f"| F.{algorithm} | {1000 * mean['seconds'][algorithm]:.3f} | {mean['bytes'][algorithm]/1024:.2f} |")

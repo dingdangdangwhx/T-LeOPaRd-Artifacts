@@ -1,5 +1,5 @@
 PROFILE ?= qp200
-MALICIOUS := qp200 qf200
+MALICIOUS := qp200 qf200 partial200 plain1024
 .DEFAULT_GOAL := all
 ROOT := ../..
 NIZK1 := $(ROOT)/third_party/nizk1
@@ -29,6 +29,17 @@ SEED = 14
 OUTER_BASE = 49152
 FG_EXTRA = 2
 else ifneq ($(filter $(PROFILE),$(MALICIOUS)),)
+ifneq ($(filter $(PROFILE),partial200 plain1024),)
+LOGQ = 64
+M = 39
+ELL = 40
+BASE = 319
+KMSIS = 27
+M2 = 77
+SIGMA1 = 27
+OUTER_BASE = 40960
+CLIENT_VARIANT_FLAGS = -DLNP22_GAMMA1=10.0
+else
 LOGQ = 56
 M = 34
 ELL = 35
@@ -36,12 +47,13 @@ BASE = 141
 KMSIS = 28
 M2 = 74
 SIGMA1 = 26
-SEED = 2
 OUTER_BASE = 24576
+CLIENT_VARIANT_FLAGS = -DLNP22_GAMMA1=8.0
+endif
+SEED = 2
 FG_EXTRA = 4
 PROFILE_FLAGS = -include $(NIZK2)/profile_$(PROFILE).h
 PROFILE_FLAGS += -DLEOPARD_SPLIT_PUBLIC_H=1
-CLIENT_VARIANT_FLAGS = -DLNP22_GAMMA1=8.0
 else
 $(error PROFILE must be one of $(MALICIOUS), semi_partial56 or semi_plain64)
 endif

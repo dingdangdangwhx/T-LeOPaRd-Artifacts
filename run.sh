@@ -49,7 +49,7 @@ trap 'printf "Run failed; inspect logs in %s\n" "$out" >&2' ERR
 
 printf 'Building proof backend...\n'
 make -C "$root" -j"$jobs" JOBS="$jobs" lib-static > "$out/build_backend.log" 2>&1
-for profile in qp200 qf200; do
+for profile in partial200 plain1024 qp200 qf200; do
   printf 'Running malicious %s (one warmup + %s measurements)...\n' "$profile" "$runs"
   make -C "$root/src/protocol" PROFILE="$profile" all > "$out/build_$profile.log" 2>&1
   python3 "$root/scripts/epoch.py" "$profile" > "$out/${profile}_warmup.json"

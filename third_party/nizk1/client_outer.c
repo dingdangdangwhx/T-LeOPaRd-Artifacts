@@ -164,11 +164,16 @@ enum {
  * For z = z0 + base*z1, use |z0| <= base/2 and ||z||^2 <= 2*n*sigma^2. */
 static uint64_t outer_pair_budget(size_t coeffs, uint64_t base, int logsigma) {
   const unsigned __int128 denom = (unsigned __int128)base*base;
+#if LOGQ == 64 && !LEOPARD_PROOF_FREE
+  const unsigned __int128 high = ((unsigned __int128)16*coeffs << (2*logsigma));
+  return (uint64_t)((unsigned __int128)coeffs*denom/4 + (high+denom-1)/denom + coeffs);
+#else
   /* Young with epsilon=1/64 on z/base + rounding error (at most 1/2).
      (65/64)*2*1.55^2 < 5, and (1+64)/4 < 17. */
   const unsigned __int128 high = ((unsigned __int128)5*coeffs << (2*logsigma));
   return (uint64_t)((unsigned __int128)coeffs*denom/4 +
                     (high+denom-1)/denom + 17*coeffs);
+#endif
 }
 
 static uint64_t outer_admissible_betasq(const selector_lnp22_ctx *ctx) {

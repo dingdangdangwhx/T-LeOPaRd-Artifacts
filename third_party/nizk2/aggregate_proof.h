@@ -28,7 +28,12 @@ static void aggregate_init(aggregate_statement *st,polymat_t A,polyvec_t t) {
   const unsigned lambda=cfg->quad_eval->lambda;
   const unsigned lengths[]={WIT_KEY_OFF,N,M+N,H,H};
   const unsigned offsets[]={0,WIT_KEY_OFF,WIT_ES_OFF,WIT_DIGIT_OFF,WIT_DIGIT_OFF+H};
-  if(cfg->nbin || cfg->nprime!=0 || cfg->n[5]!=COM_ROWS || cfg->Z!=NORM_BLOCKS ||
+  if(cfg->nbin ||
+#if LEOPARD_LOGQ == 64
+     cfg->nprime!=COM_ROWS || cfg->Z!=5 ||
+#else
+     cfg->nprime!=0 || cfg->Z!=NORM_BLOCKS || cfg->n[5]!=COM_ROWS ||
+#endif
      cfg->tbox->m1-cfg->Z!=WIT_ROWS || cfg->tbox->l) abort();
   int_srcptr q=polyring_get_mod(ring);
   INT_T(qc,q->nlimbs); INT_T(inv,q->nlimbs);
@@ -90,7 +95,12 @@ static size_t mixed_prover(uint8_t *proof,polyvec_t s,polymat_t A,polyvec_t t,
   uint8_t seed[32]; size_t len=0;
   aggregate_init(&st,A,t);
   lnp_prover_init(p,pp,params->tbox_params);
+#if LEOPARD_LOGQ == 64
+  lnp_prover_set_statement_arp(p,st.quotient,NULL,st.constant);
+  lnp_prover_set_statement_l2(p,st.norms,NULL,NULL);
+#else
   lnp_prover_set_statement_l2(p,st.norms,NULL,st.offsets);
+#endif
   lnp_prover_set_statement_quadeqs(p,st.quad,st.lin,st.t,ONLINE_ROWS);
   lnp_prover_set_witness(p,s,NULL); nizk2_private_seed(seed);
   lnp_prover_prove(p,proof,&len,seed);
@@ -101,7 +111,12 @@ static int mixed_verifier(const uint8_t *proof,polymat_t A,polyvec_t t,
   aggregate_statement st;
   lnp_verifier_state_t v;
   aggregate_init(&st,A,t); lnp_verifier_init(v,pp,params->tbox_params);
+#if LEOPARD_LOGQ == 64
+  lnp_verifier_set_statement_arp(v,st.quotient,NULL,st.constant);
+  lnp_verifier_set_statement_l2(v,st.norms,NULL,NULL);
+#else
   lnp_verifier_set_statement_l2(v,st.norms,NULL,st.offsets);
+#endif
   lnp_verifier_set_statement_quadeqs(v,st.quad,st.lin,st.t,ONLINE_ROWS);
   int ok=lnp_verifier_verify(v,proof,NULL);
   lnp_verifier_clear(v); aggregate_clear(&st); return ok;

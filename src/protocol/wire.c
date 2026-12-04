@@ -649,7 +649,7 @@ int leopard_read_request_file(const char *path, leopard_request_data *req) {
     return 1;
   if(read_bytes(fp,&magic,sizeof(magic)) != 0 ||
      (magic != LEOPARD_MAGIC_REQ && magic != LEOPARD_MAGIC_REQ_CACHED &&
-      !(LEOPARD_LOGQ==56 && magic==LEOPARD_MAGIC_REQ_SPLIT_H)) ||
+      !((LEOPARD_LOGQ==56 || LEOPARD_LOGQ==64) && magic==LEOPARD_MAGIC_REQ_SPLIT_H)) ||
      read_u64(fp,&rows64) != 0) {
     fclose(fp);
     return 1;

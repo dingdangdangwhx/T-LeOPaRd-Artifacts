@@ -13,7 +13,7 @@ import time
 BIN = Path(__file__).resolve().parents[1] / "src/protocol"
 CLIENT, SERVER = BIN / "threshold-client", BIN / "threshold-server"
 TAG = "504f5052462d7461672d303030303100"
-LIMIT = {"qp200":200,"qf200":200}
+LIMIT = {"qp200":200,"qf200":200,"partial200":200,"plain1024":1024}
 
 
 def call(tool, *args):

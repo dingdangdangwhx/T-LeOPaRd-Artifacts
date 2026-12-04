@@ -17,6 +17,8 @@ protocol-parameters:
 	@mkdir -p measurements
 	sage -python parameters/study56.py > measurements/q56-study.tmp
 	mv measurements/q56-study.tmp measurements/q56-study.json
+	sage -python parameters/study56.py --q64 > measurements/q64-study.tmp
+	mv measurements/q64-study.tmp measurements/q64-study.json
 
 .PHONY: paper-parameters semi-honest-parameters
 paper-parameters: parameters protocol-parameters client-parameters semi-honest-parameters
@@ -50,7 +52,7 @@ benchmark:
 	RUNS=$(RUNS) bash run.sh
 
 check: lib-static
-	@set -e; for profile in qp200 qf200; do \
+	@set -e; for profile in qp200 qf200 partial200 plain1024; do \
 	  $(MAKE) -C src/protocol PROFILE=$$profile check; \
 	done
 
@@ -58,11 +60,14 @@ client-parameters:
 	@mkdir -p results
 	python3 parameters/client_screen.py > results/client-screen.json
 	sage parameters/client_commitment.sage > results/client-commitment.json
+	python3 parameters/client_screen64.py > results/client-screen64.json
+	sage parameters/client_commitment.sage --q64 > results/client-commitment64.json
 	sage parameters/client_challenge.sage > results/client-challenge.json
 
 parameters:
 	@mkdir -p results
 	sage parameters/aggregate_commitment.sage > results/server-com56.json
+	sage parameters/aggregate_commitment.sage --q64 > results/server-com64.json
 
 proof-parameters:
 	bash parameters/aggregate-gen.sh

@@ -14,8 +14,8 @@
 #endif
 #endif
 
-#if NIZK2_SMALL_COMMITMENT && LEOPARD_LOGQ != 56
-#error "This experiment uses the 56-bit proof ring"
+#if NIZK2_SMALL_COMMITMENT && LEOPARD_LOGQ != 56 && LEOPARD_LOGQ != 64
+#error "Unsupported proof ring"
 #endif
 
 #if LEOPARD_LOGQ == 48

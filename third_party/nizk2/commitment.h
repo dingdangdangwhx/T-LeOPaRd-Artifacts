@@ -4,7 +4,11 @@
 /* The q64 proof binds the aggregate key using this small-modulus commitment. */
 #define NIZK2_COM_Q 4194301LL
 #define NIZK2_COM_RANK 16
+#if LEOPARD_LOGQ == 64
+#define NIZK2_COM_ALPHABET 199
+#else
 #define NIZK2_COM_ALPHABET 187
+#endif
 #define NIZK2_COM_SCALE (NIZK2_COM_Q / NIZK2_COM_ALPHABET)
 #define NIZK2_COM_BITS 22
 #define NIZK2_COM_VERSION 1

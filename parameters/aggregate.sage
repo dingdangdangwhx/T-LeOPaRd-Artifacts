@@ -2,20 +2,22 @@ import sys
 
 from t_leopard.proof_bounds import noise_budgets, RF
 profile=sys.argv[1]
-choices={'qp200':('POPRF',23,200,True),'qf200':('OPRF',23,200,True)}
-mode,kappa,sessions,bundles=choices[profile]
+choices={'qp200':('POPRF',23,200,True,56),'qf200':('OPRF',23,200,True,56),
+         'partial200':('POPRF',30,200,False,64),'plain1024':('OPRF',29,1024,True,64)}
+mode,kappa,sessions,bundles,bits=choices[profile]
 name='_params'
-d, fixed_q = 64, 2**56-27
-qc,k,m,ell=4194301,16,34,35
+d, fixed_q = 64, 2**bits-(59 if bits==64 else 27)
+qc,k=4194301,16
+m,ell=(39,40) if bits==64 else (34,35)
 C=k+m
 m1,l=2*k+2*m+m+ell+2,0
 n=[2*k+m,m,m+ell,1,1]
 unit=RF("1.55")*sqrt(2*RF(pi))
 from compute import at_bits
-row = at_bits(mode,int(kappa),int(sessions),56,'malicious',(m,ell),two_bundles=bundles)
+row = at_bits(mode,int(kappa),int(sessions),bits,'malicious',(m,ell),two_bundles=bundles,closed_form=(bits==64))
 assert row['passes'] and row['q']==fixed_q and row['es_sampler_log']==3
 online_log=row['online_sampler_log']
-bounds=noise_budgets(8*unit,2^online_log*unit,m+ell,1,d)
+bounds=noise_budgets(8*unit,2^online_log*unit,m+ell,1,d,closed_form=(bits==64))
 B=[2*sqrt((2*k+m)*d),2*sqrt(m*d),2*bounds.preprocessing,bounds.digit_low,bounds.digit_high]
 if '--sampler' in sys.argv:
     print('#pragma once')
@@ -36,16 +38,20 @@ mu=qc//alphabet
 # Conservative even before the driver re-centers the sum modulo qc.
 honest_raw=k*d*(qc//2)*2+2+2*mu+2*(qc//2)
 honest_u=ceil(honest_raw/qc)
-Bprime=0
-B.append(ceil(honest_u*sqrt(C*d)))
-n.append(C)
+quotient_budget=ceil(honest_u*sqrt(C*d))
+if bits==64:
+    nprime,Bprime=C,quotient_budget
+else:
+    Bprime=0
+    B.append(quotient_budget)
+    n.append(C)
 statistical_security=130
 verbose,code,loaded,codegen_err=1,1,1,0
 load('lnp-tbox-codegen.sage')
 assert not codegen_err and eknow < mpf(2)**(-128)
-U=ceil(honest_u*sqrt(C*d))
+U=ceil(psi*Bprime) if bits==64 else quotient_budget
 raw=ceil(sqrt(k*d)*(qc//2)*B[0]+B[0]+mu*floor(B[1])+2*(qc//2))
 assert 2*(2*140*ceil(sqrt(d)))*(raw+qc*U) < fixed_q
-assert 2*sqrt(2*k*d+1)*B[0] < mu and alphabet==187
+assert 2*sqrt(2*k*d+1)*B[0] < mu and alphabet==(199 if bits==64 else 187)
 print('// Parsed coefficient bounds: key_linf=%d; quotient_linf=%d; honest_quotient_linf=%d.'%(floor(B[1]),U,honest_u))
 print('static const lin_params_t params = {{ .tbox_params = _params, .ns1_indices = %d }};'%m1)
