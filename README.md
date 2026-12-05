@@ -13,6 +13,10 @@ T-LeOPaRd, with and without zero-knowledge proofs.
 | `semi_partial56` | Semi-honest | Partial | 2^56 - 27 | 32 | 1 |
 | `semi_plain64` | Semi-honest | Plain | 2^64 - 59 | 32 | 1 |
 
+All six benchmark profiles use ternary key components and 22-bit key
+commitments. The semi-honest profiles run without proofs and use
+`(m, ell) = (33, 35)` (Partial) or `(38, 40)` (Plain).
+
 ## Requirements
 
 Linux x86-64 with AVX2, AES-NI, and AVX-512F/BW/DQ/VL. The proof and arithmetic
@@ -51,6 +55,11 @@ only to recompute the parameter screens or regenerate the server headers:
 make paper-parameters
 make proof-parameters
 ```
+
+`make table-parameters` recomputes the ternary-share protocol rows of
+both parameter tables. `make semi-honest-parameters` computes just the
+semi-honest table. The unmeasured rows are parameter estimates, not
+additional runnable profiles.
 
 Protocol tools are in `src/protocol/`, parameter scripts in `parameters/`,
 and the proof and arithmetic backends in `src/lazer/` and `third_party/`.

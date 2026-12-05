@@ -8,9 +8,10 @@ CC ?= gcc
 
 ifeq ($(PROFILE),semi_partial56)
 LOGQ = 56
-M = 32
+M = 33
 ELL = 35
 BASE = 255
+CLIENT_VARIANT_FLAGS = -DSH_COM_SCALE=22919 -DSH_ONLINE_LOG=13
 KMSIS = 25
 M2 = 62
 SIGMA1 = 26
@@ -19,9 +20,10 @@ OUTER_BASE = 32768
 FG_EXTRA = 2
 else ifeq ($(PROFILE),semi_plain64)
 LOGQ = 64
-M = 37
+M = 38
 ELL = 40
 BASE = 319
+CLIENT_VARIANT_FLAGS = -DSH_COM_SCALE=21290 -DSH_ONLINE_LOG=20
 KMSIS = 23
 M2 = 64
 SIGMA1 = 27
@@ -58,13 +60,11 @@ else
 $(error PROFILE must be one of $(MALICIOUS), semi_partial56 or semi_plain64)
 endif
 
-SMALL_COMMIT := $(if $(filter $(MALICIOUS),$(PROFILE)),1,0)
-FULL_COMMIT := $(if $(filter $(MALICIOUS),$(PROFILE)),0,1)
 COMMON_FLAGS = -std=c2x -O3 -march=native -mtune=native -fwrapv -fopenmp \
 	-Wall -Wextra -Wshadow -Wundef -Wmissing-prototypes -Wredundant-decls \
 	-Wno-unused-function -I$(ROOT) -I$(NIZK1) -I$(NIZK1)/src/core \
-	-I$(NIZK1)/src/selector -DNIZK2_SMALL_COMMITMENT=$(SMALL_COMMIT) \
-	-DNIZK2_DOUBLE_COMMITMENT=$(FULL_COMMIT) -DLEOPARD_KEY_RANK=$(M) -DLEOPARD_LOGQ=$(LOGQ) $(PROFILE_FLAGS)
+	-I$(NIZK1)/src/selector -DNIZK2_SMALL_COMMITMENT=1 \
+	-DLEOPARD_KEY_RANK=$(M) -DLEOPARD_LOGQ=$(LOGQ) $(PROFILE_FLAGS)
 CLIENT_FLAGS = $(COMMON_FLAGS) $(CLIENT_VARIANT_FLAGS) -DLOGQ=$(LOGQ) -DLEOPARD_ROUND_P=4 \
 	-DDEMO_M=$(M) -DUMC_ELL=$(ELL) -DGADGET_BASE=$(BASE) \
 	-DLNP22_KMSIS=$(KMSIS) -DLNP22_M2=$(M2) \

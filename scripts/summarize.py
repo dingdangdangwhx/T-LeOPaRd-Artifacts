@@ -14,8 +14,8 @@ PROFILES = {
     "qf200": ("Malicious", "Plain", 56, 34, 35, 23, 200),
     "partial200": ("Malicious", "Partial", 64, 39, 40, 30, 200),
     "plain1024": ("Malicious", "Plain", 64, 39, 40, 29, 1024),
-    "semi_partial56": ("Semi-honest", "Partial", 56, 32, 35, 32, 1),
-    "semi_plain64": ("Semi-honest", "Plain", 64, 37, 40, 32, 1),
+    "semi_partial56": ("Semi-honest", "Partial", 56, 33, 35, 32, 1),
+    "semi_plain64": ("Semi-honest", "Plain", 64, 38, 40, 32, 1),
 }
 
 
@@ -45,7 +45,8 @@ def malicious_run(path):
 def semi_runs(path, expected):
     rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
     for row in rows:
-        if row["correctness"] != "PASS" or row["quorums"] != 3 or row["proofs_executed"] != 0:
+        if (row["correctness"], row["quorums"], row["proofs_executed"], row["key_components"]) != (
+                "PASS", 3, 0, "ternary"):
             raise ValueError(f"proof-free correctness failed: {path.name}")
         if (row["logq"], row["m"], row["ell"]) != expected[2:5]:
             raise ValueError(f"unexpected profile: {path.name}")

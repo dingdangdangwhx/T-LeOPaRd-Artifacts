@@ -20,11 +20,18 @@ protocol-parameters:
 	sage -python parameters/study56.py --q64 > measurements/q64-study.tmp
 	mv measurements/q64-study.tmp measurements/q64-study.json
 
-.PHONY: paper-parameters semi-honest-parameters
-paper-parameters: parameters protocol-parameters client-parameters semi-honest-parameters
+.PHONY: paper-parameters table-parameters semi-honest-parameters
+paper-parameters: parameters protocol-parameters client-parameters table-parameters
+
+table-parameters:
+	@mkdir -p measurements
+	sage -python parameters/ternary_candidates.py > measurements/ternary-candidates.tmp
+	mv measurements/ternary-candidates.tmp measurements/ternary-candidates.json
 
 semi-honest-parameters:
-	sage -python parameters/compute.py --models semi-honest-one-time --output measurements/semi-honest.json
+	@mkdir -p measurements
+	sage -python parameters/ternary_candidates.py --setting semi-honest-one-time > measurements/semi-honest-ternary.tmp
+	mv measurements/semi-honest-ternary.tmp measurements/semi-honest-ternary.json
 
 .DEFAULT_GOAL := all
 all: lib-static

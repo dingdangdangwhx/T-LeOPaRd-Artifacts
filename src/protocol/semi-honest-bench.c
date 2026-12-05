@@ -4,14 +4,6 @@
 #include "gaussian_lnp.h"
 #include "wire.h"
 
-#if LOGQ == 56
-#define SH_ONLINE_LOG 13
-#elif LOGQ == 64
-#define SH_ONLINE_LOG 20
-#else
-#error The maintained proof-free benchmark profiles use q56 or q64.
-#endif
-
 enum { SH_COMPONENTS = 3, SH_SERVERS = 3 };
 static const unsigned int holder_masks[SH_COMPONENTS] = {3,5,6};
 
@@ -42,6 +34,44 @@ static void binary_vector(polx *out, size_t count) {
   free(small);
 }
 
+static void ternary_vector(polx *out, size_t count) {
+  poly *small = alloc_polyvec(count);
+  uint8_t coins[256];
+  size_t j = 0;
+  while(j<count*N) {
+    randombytes(coins,sizeof(coins));
+    for(size_t i=0;i<sizeof(coins) && j<count*N;i++) {
+      if(coins[i]==255) continue;
+      small[j/N].vec->c[j%N]=(int)(coins[i]%3)-1;
+      j++;
+    }
+  }
+  polxvec_frompolyvec(out,small,count);
+  free(small);
+}
+
+static void commitment_matrix(polx *out, size_t count, const uint8_t seed[32]) {
+  shake128incctx ctx;
+  uint8_t bytes[3*128];
+  leopard_coeff *coeffs=checked_malloc(count*N*sizeof(*coeffs),"commitment matrix");
+  shake128_inc_init(&ctx);
+  absorb_bytes(&ctx,"T-LeOPaRd-semi-key-commit",25);
+  absorb_bytes(&ctx,seed,32);
+  shake128_inc_finalize(&ctx);
+  size_t j=0;
+  while(j<count*N) {
+    shake128_inc_squeeze(bytes,sizeof(bytes),&ctx);
+    for(size_t i=0;i<sizeof(bytes) && j<count*N;i+=3) {
+      uint32_t x=(uint32_t)bytes[i]|(uint32_t)bytes[i+1]<<8|(uint32_t)bytes[i+2]<<16;
+      x&=(1u<<NIZK2_COM_BITS)-1;
+      if(x>=NIZK2_COM_Q) continue;
+      coeffs[j++]=(leopard_coeff)x-NIZK2_COM_Q/2;
+    }
+  }
+  import_polx_coeffs(out,coeffs,count);
+  free(coeffs);
+}
+
 static void gaussian_vector(polx *out, size_t count, unsigned int level,
                             const uint8_t *fixed_seed) {
   uint8_t seed[16];
@@ -59,17 +89,26 @@ static void matrix_vector(polx *out, const polx *matrix, const polx *v,
     polxvec_sprod(out+i,matrix+i*cols,v,cols);
 }
 
-static void full_sprod(polx *out, const polx *a, const polx *b, size_t len) {
-  /* Bound each full-q integer convolution before CRT reconstruction. */
-  const size_t chunk=LOGQ==64 ? 4 : 32;
-  polx part[1];
-  polxvec_setzero(out,1);
-  for(size_t i=0;i<len;i+=chunk) {
-    size_t count=len-i<chunk ? len-i : chunk;
-    polxvec_sprod(part,a+i,b+i,count);
-    canonical(part,1);
-    polx_add(out,out,part);
+static int check_eval_product(const polx *product, const polx *bx, const polx *master,
+                              size_t m) {
+  __int128 expected[N]={0};
+  leopard_coeff a[N], k[N], actual[N];
+  for(size_t r=0;r<m;r++) {
+    export_polx_coeffs(a,bx+r,1);
+    export_polx_coeffs(k,master+r,1);
+    for(size_t j=0;j<N;j++) {
+      if(k[j]<-SH_COMPONENTS || k[j]>SH_COMPONENTS) return 0;
+      for(size_t i=0;i<N;i++) {
+        __int128 term=(__int128)a[i]*k[j];
+        if(i+j<N) expected[i+j]+=term;
+        else expected[i+j-N]-=term;
+      }
+    }
   }
+  export_polx_coeffs(actual,product,1);
+  for(size_t i=0;i<N;i++)
+    if(actual[i]!=scalar_modq(expected[i])) return 0;
+  return 1;
 }
 
 static void output_hash(uint8_t out[32], const polx *z, const uint8_t tag[16],
@@ -123,7 +162,8 @@ static void offset_and_eval_noise(polx *offset, polx *eval_noise,
 }
 
 static int run_once(size_t run, int report) {
-  const size_t m=DEMO_M, ell=UMC_ELL, rows=m+ell, rank=ell;
+  const size_t m=DEMO_M, ell=UMC_ELL, rows=m+ell, rank=NIZK2_COM_RANK;
+  const size_t com_rows=rank+m;
   const unsigned int quorums[3]={5,3,6};
   leopard_pp pp;
   leopard_preq_data pre_public={0};
@@ -132,9 +172,9 @@ static int run_once(size_t run, int report) {
   uint8_t secret[16], seed_hash[32], pk_hash[32], tag[16], bits[80];
   uint8_t input[10]={0x5a,0xc3,0x19,0x80,0x27,0x71,0x04,0xbe,0xd2,0x61};
   const uint8_t tag_bytes[]="POPRF-tag-00001";
-  polx *keys=alloc_polxvec(3*m), *commitments=alloc_polxvec(3*(rank+2*m));
-  polx *master=alloc_polxvec(m), *A=alloc_polxvec(rank*rank);
-  polx *B=alloc_polxvec(2*m*rank), *r=alloc_polxvec(rank), *e=alloc_polxvec(rank+2*m);
+  polx *keys=alloc_polxvec(3*m), *commit=alloc_polxvec(com_rows);
+  polx *master=alloc_polxvec(m), *A=alloc_polxvec(com_rows*rank);
+  polx *r=alloc_polxvec(rank), *e=alloc_polxvec(com_rows);
   polx *vk=alloc_polxvec(3*3*rows), *es=alloc_polxvec(3*3*rows);
   polx *ar=alloc_polxvec(m*rows), *ar_t=alloc_polxvec(m*rows);
   polx *cx=alloc_polxvec(m), *bx=alloc_polxvec(m), *mask=alloc_polxvec(rows);
@@ -152,36 +192,34 @@ static int run_once(size_t run, int report) {
   started=now_sec();
   randombytes(secret,sizeof(secret));
   shake128(seed_hash,sizeof(seed_hash),secret,sizeof(secret));
-  leopard_public_almostuniform(A,rank*rank,pp.nizk1_seed,7000,leopard_public_threads());
-  leopard_public_almostuniform(B,2*m*rank,pp.nizk1_seed,8000,leopard_public_threads());
-  polxvec_setzero(master,m);
-  for(size_t c=0;c<3;c++) {
-    uint8_t seed[16];
-    polx *commit=commitments+c*(rank+2*m), *key=keys+c*m;
-    randombytes(seed,sizeof(seed));
-    polxvec_almostuniform(key,m,seed,0);
-    canonical(key,m);
-    binary_vector(r,rank);
-    binary_vector(e,rank+2*m);
-    matrix_vector(commit,A,r,rank,rank);
-    matrix_vector(commit+rank,B,r,2*m,rank);
-    for(size_t i=0;i<rank+2*m;i++) polx_add(commit+i,commit+i,e+i);
-    const unsigned __int128 q=((unsigned __int128)1<<LOGQ)-QOFF;
-    const uint64_t scale=(uint64_t)sqrtl((long double)q);
-    uint64_t a=scale;
-    while((unsigned __int128)a*a>q) a--;
-    while((unsigned __int128)(a+1)*(a+1)<=q) a++;
-    for(size_t i=0;i<m;i++) {
-      polx_add(commit+rank+i,commit+rank+i,key+i);
-      polx_scale_add(commit+rank+m+i,key+i,a);
-      polx_add(master+i,master+i,key+i);
-    }
-  }
-  canonical(master,m);
+  commitment_matrix(A,com_rows*rank,pp.nizk2_pp);
   shake128incctx hash;
   shake128_inc_init(&hash);
   absorb_bytes(&hash,"T-LeOPaRd-PK",12);
-  for(size_t i=0;i<3*(rank+2*m);i++) absorb_polx(&hash,commitments+i);
+  polxvec_setzero(master,m);
+  for(size_t c=0;c<3;c++) {
+    polx *key=keys+c*m;
+    ternary_vector(key,m);
+    binary_vector(r,rank);
+    binary_vector(e,com_rows);
+    matrix_vector(commit,A,r,com_rows,rank);
+    polxvec_add(commit,commit,e,com_rows);
+    for(size_t i=0;i<m;i++) {
+      polx_scale_add(commit+rank+i,key+i,SH_COM_SCALE);
+      polx_add(master+i,master+i,key+i);
+    }
+    /* The integer row products fit below q/2 before reduction modulo q_c. */
+    leopard_coeff coeffs[com_rows*N];
+    uint64_t residues[com_rows*N];
+    uint8_t packed[com_rows*N*NIZK2_COM_BITS/8];
+    export_polx_coeffs(coeffs,commit,com_rows);
+    for(size_t i=0;i<com_rows*N;i++) {
+      leopard_coeff v=coeffs[i]%NIZK2_COM_Q;
+      residues[i]=(uint64_t)(v<0 ? v+NIZK2_COM_Q : v);
+    }
+    leopard_pack_u64_offsets(packed,residues,com_rows*N,NIZK2_COM_BITS);
+    absorb_bytes(&hash,packed,sizeof(packed));
+  }
   absorb_bytes(&hash,seed_hash,sizeof(seed_hash));
   shake128_inc_finalize(&hash);
   shake128_inc_squeeze(pk_hash,sizeof(pk_hash),&hash);
@@ -204,7 +242,7 @@ static int run_once(size_t run, int report) {
       for(size_t c=0;c<3;c++) if(holder_masks[c]&(1u<<server)) {
         size_t index=(server*3+c)*rows;
         gaussian_vector(es+index,rows,3,NULL);
-        for(size_t k=0;k<rows;k++) full_sprod(vk+index+k,ar_t+k*m,keys+c*m,m);
+        matrix_vector(vk+index,ar_t,keys+c*m,rows,m);
         for(size_t i=0;i<rows;i++) polx_add(vk+index+i,vk+index+i,es+index+i);
         canonical(vk+index,rows);
       }
@@ -238,9 +276,8 @@ static int run_once(size_t run, int report) {
         if(owner!=server) continue;
         for(size_t k=0;k<m;k++) polx_add(key_sum+k,key_sum+k,keys+c*m+k);
       }
-      canonical(key_sum,m);
       gaussian_vector(eps,1,SH_ONLINE_LOG,NULL);
-      full_sprod(u,cx,key_sum,m);
+      polxvec_sprod(u,cx,key_sum,m);
       polx_add(u,u,eps);
       /* Coefficient export is the existing reply-encoding preparation. */
       leopard_coeff coeffs[N];
@@ -270,11 +307,15 @@ static int run_once(size_t run, int report) {
     started=now_sec();
     if(leopard_compute_bxt_fast(bx,tag,bits)) goto cleanup;
     canonical(bx,m);
-    full_sprod(exact,bx,master,m);
+    polxvec_sprod(exact,bx,master,m);
     offset_and_eval_noise(offset,eval_noise,pk_hash,secret,tag,bits);
     polx_add(tmp,exact,offset); polx_add(tmp,tmp,eval_noise);
     output_hash(evaluated,tmp,tag,bits,pk_hash);
     double eval_time=now_sec()-started;
+    if(qi==0 && !check_eval_product(exact,bx,master,m)) {
+      fprintf(stderr,"short-key evaluation product mismatch\n");
+      goto cleanup;
+    }
     offset_and_eval_noise(offset,eval_noise,pk_hash,secret,tag,bits);
     polx_add(tmp,exact,offset); polx_add(tmp,tmp,eval_noise);
     output_hash(repeated,tmp,tag,bits,pk_hash);
@@ -305,12 +346,12 @@ static int run_once(size_t run, int report) {
     }
   }
   if(report) {
-    printf("{\"run\":%zu,\"logq\":%d,\"m\":%zu,\"ell\":%zu,\"p\":%d,\"sigma_es\":12.4,\"sigma_online\":%.1f,\"correctness\":\"PASS\",\"quorums\":3,\"proofs_executed\":0,\"seconds\":[",
+    printf("{\"run\":%zu,\"logq\":%d,\"m\":%zu,\"ell\":%zu,\"p\":%d,\"sigma_es\":12.4,\"sigma_online\":%.1f,\"correctness\":\"PASS\",\"quorums\":3,\"proofs_executed\":0,\"key_components\":\"ternary\",\"seconds\":[",
            run,LOGQ,m,ell,LEOPARD_ROUND_P,1.55*(1u<<SH_ONLINE_LOG));
     for(size_t i=0;i<7;i++) printf("%s%.9f",i?",":"",times[i]);
     printf("],\"request_breakdown\":[%.9f,%.9f,%.9f,%.9f,%.9f],\"bytes\":[48,%zu,%zu,%zu,%zu,0,0]}\n",
            measured_fast.total_sec,measured_fast.selector_material_sec,measured_fast.slot_load_sec,measured_fast.chain_sec,measured_fast.cx_sec,
-           3*(rank+2*m)*N*QBYTES+32,
+           3*com_rows*N*NIZK2_COM_BITS/8+32,
            2*rows*N*QBYTES+8,m*N*QBYTES+24+pre.cr_rows*N*10/8,(size_t)N*QBYTES+28);
     fflush(stdout);
   }
@@ -318,8 +359,8 @@ static int run_once(size_t run, int report) {
 cleanup:
   leopard_preq_data_clear(&pre_public); leopard_pre_state_data_clear(&pre);
   free(esum); free(vsum); free(key_sum); free(mask); free(bx); free(cx);
-  free(ar_t); free(ar); free(es); free(vk); free(e); free(r); free(B); free(A);
-  free(master); free(commitments); free(keys);
+  free(ar_t); free(ar); free(es); free(vk); free(e); free(r); free(A);
+  free(master); free(commit); free(keys);
   if(rc) fprintf(stderr,"proof-free correctness check failed (run %zu)\n",run);
   return rc;
 }
