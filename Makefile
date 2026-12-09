@@ -30,7 +30,7 @@ table-parameters:
 
 semi-honest-parameters:
 	@mkdir -p measurements
-	sage -python parameters/ternary_candidates.py --setting semi-honest-one-time > measurements/semi-honest-ternary.tmp
+	sage -python parameters/ternary_candidates.py --setting semi-honest > measurements/semi-honest-ternary.tmp
 	mv measurements/semi-honest-ternary.tmp measurements/semi-honest-ternary.json
 
 .DEFAULT_GOAL := all

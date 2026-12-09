@@ -7,7 +7,7 @@ from functools import lru_cache
 from multiprocessing import get_context
 
 from compute import DIMENSIONS, RF, TARGET_RHF, at_bits, pi, sqrt
-from semi_honest_ternary import SECURITY, candidate, commitment, screened_cost
+from semi_honest_ternary import EPOCH_LIMIT, SECURITY, commitment, screened_cost
 from study56 import measured_malicious
 
 
@@ -37,9 +37,11 @@ def binary_rank(bits, q):
 
 
 def search(mode, kappa, K, model, initial_bits):
-    # An initial modulus comes from the uniform-reference table; the screen
-    # below recalculates the requirements and checks the preceding byte size.
-    for bits in range(initial_bits, initial_bits + 32, 8):
+    malicious = model == "malicious"
+    step = 8 if malicious else 1
+    for bits in range(initial_bits, initial_bits + 32, step):
+        if not malicious and not at_bits(mode, kappa, K, bits, model, (1, 1))["passes"]:
+            continue
         reference = at_bits(mode, kappa, K, bits, model)
         ell = binary_rank(bits, reference["q"])
         for m in range(reference["m"], reference["m"] + 24):
@@ -51,15 +53,15 @@ def search(mode, kappa, K, model, initial_bits):
             epoch_bits = screened_cost(m * row["d"], str(row["sigma_es"]), row["q"], (-1, 1))
             if min(key_bits, epoch_bits) < SECURITY:
                 continue
-            # With unchanged query/reuse limits, even the smallest geometry
-            # must fail the correctness screen at the preceding byte size.
-            prev = at_bits(mode, kappa, K, bits - 8, model, (1, 1))
-            if prev["passes"]:
+            prev = at_bits(mode, kappa, K, bits - step, model, (1, 1))
+            if malicious and prev["passes"]:
                 raise ValueError(f"need to examine smaller moduli for {mode} kappa={kappa}")
+            prev_key = ("previous_byte_aligned_required_logq_at_rank_one" if malicious
+                        else "previous_bit_required_logq_at_rank_one")
             return {
                 **with_sizes(row),
                 "measured_profile": False,
-                "previous_byte_aligned_required_logq_at_rank_one": prev["required_logq"],
+                prev_key: prev["required_logq"],
                 "min_legacy_cost_bits": dict(key=key_bits, epoch=epoch_bits,
                                              client=screened_cost(ell * 64, "0.5", row["q"], (0, 1))),
             }
@@ -72,11 +74,10 @@ def table_rows(settings, include_measured):
             for kappa in (16, 64):
                 plain = mode == "OPRF"
                 if model == "malicious":
-                    K = 2**32 if plain and kappa == 64 else 1024
                     bits = 56 if kappa == 16 else 120 if plain else 104
                 else:
-                    K = 1
-                    bits = 40 if kappa == 16 else 112 if plain else 88
+                    bits = 40 if kappa == 16 else 108 if plain else 88
+                K = EPOCH_LIMIT if model == "semi-honest" else 1024
                 print(f"screening {model} {mode} kappa={kappa} K={K}", file=sys.stderr, flush=True)
                 yield search(mode, kappa, K, model, bits)
         if not include_measured:
@@ -84,27 +85,33 @@ def table_rows(settings, include_measured):
         if model == "malicious":
             measured_rows = measured_malicious(56) + measured_malicious(64)
         else:
-            measured_rows = [candidate(mode, bits, ranks)["ternary"]
-                             for mode, bits, ranks in (("POPRF", 56, (32, 35)), ("OPRF", 64, (37, 40)))]
+            measured_rows = [search(mode, 32, EPOCH_LIMIT, model, 56)
+                             for mode in ("POPRF", "OPRF")]
         for measured in measured_rows:
             yield {**with_sizes(measured), "measured_profile": True}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--setting", choices=("malicious", "semi-honest-one-time"))
+    parser.add_argument("--setting", choices=("malicious", "semi-honest"))
     parser.add_argument("--candidates-only", action="store_true")
+    parser.add_argument("--partial-k200", action="store_true",
+                        help="screen the supplemental semi-honest Partial profile only")
     args = parser.parse_args()
     include_measured = not args.candidates_only
-    if args.setting:
+    if args.partial_k200:
+        if args.setting or args.candidates_only:
+            parser.error("--partial-k200 cannot be combined with table options")
+        rows = [{**search("POPRF", 32, 200, "semi-honest", 54), "measured_profile": True}]
+    elif args.setting:
         rows = list(table_rows([args.setting], include_measured))
     else:
         with ProcessPoolExecutor(max_workers=2, mp_context=get_context("spawn")) as pool:
             jobs = [pool.submit(calculate_table, model, include_measured)
-                    for model in ("malicious", "semi-honest-one-time")]
+                    for model in ("malicious", "semi-honest")]
             rows = [row for job in jobs for row in job.result()]
     print(json.dumps({
-        "scope": "Byte-aligned protocol estimates, not new proof parameters or benchmarks. "
+        "scope": "Protocol parameters; only malicious moduli are byte-aligned. "
                  "Communication is packed payload only; the client column counts Cx only.",
         "rows": sorted(rows,
                        key=lambda row: (row["model"], row["mode"] != "POPRF", row["kappa"])),

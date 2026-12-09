@@ -40,6 +40,11 @@
 #define K 9
 #define L 4
 #define NAMESPACE(s) labrador56_##s
+#elif defined(SH_QOFF)
+#define QOFF SH_QOFF
+#define K 10
+#define L 5
+#define NAMESPACE(s) labrador_sh_##s
 #elif LOGQ == 64
 #define QOFF 59
 #define K 10

@@ -189,16 +189,19 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--kappa", type=int, choices=(16, 32, 64), nargs="+", default=(16, 32, 64))
     parser.add_argument("--models", choices=("malicious", "semi-honest-one-time", "semi-honest-matched-reuse"),
-                        nargs="+", default=("malicious", "semi-honest-one-time"))
+                        nargs="+", default=("malicious", "semi-honest-matched-reuse"))
     args = parser.parse_args()
     args.output.parent.mkdir(parents=True, exist_ok=True)
     rows = []
     for model in args.models:
         for mode in ("POPRF", "OPRF"):
             for kappa in args.kappa:
-                sessions = 1 if model == "semi-honest-one-time" else (
-                    2**10 if mode == "POPRF" or kappa == 16 else 2**12 if kappa == 32 else 2**32
-                )
+                if model == "semi-honest-one-time":
+                    sessions = 1
+                elif model == "semi-honest-matched-reuse":
+                    sessions = 1024
+                else:
+                    sessions = 2**12 if mode == "OPRF" and kappa == 32 else 2**10
                 print(f"screening {model} {mode} kappa={kappa} K={sessions}", file=sys.stderr, flush=True)
                 rows.append(search(mode, kappa, sessions, model))
                 # Preserve completed cases if a later estimator call is slow.

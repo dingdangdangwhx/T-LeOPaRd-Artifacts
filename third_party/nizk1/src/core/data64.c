@@ -1,12 +1,6 @@
 #include <stdint.h>
 #include "data.h"
 
-#define N 64
-#define LOGQ 64
-#define QOFF 59
-#define K 10
-#define L 5
-
 __attribute__((aligned(64)))
 const pdata primes[10] = {
   {
@@ -751,6 +745,7 @@ const pdata primes[10] = {
   },
 };
 
+#if LOGQ == 64
 __attribute__((aligned(64)))
 const qdata modulus = {
   .q = {{
@@ -792,3 +787,6 @@ const qdata modulus = {
     }},
   },
 };
+#else
+#include "data_semi_crt.inc"
+#endif

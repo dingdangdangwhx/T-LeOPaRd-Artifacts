@@ -58,7 +58,7 @@ for profile in partial200 plain1024 qp200 qf200; do
   done
   python3 "$root/scripts/epoch.py" "$profile" --test > "$out/${profile}_check.json"
 done
-for profile in semi_partial56 semi_plain64; do
+for profile in semi_partial60 semi_plain62; do
   printf 'Running semi-honest %s (one warmup + %s measurements)...\n' "$profile" "$runs"
   make -C "$root/src/protocol" PROFILE="$profile" all > "$out/build_$profile.log" 2>&1
   "$root/src/protocol/semi-honest-bench" "$runs" > "$out/$profile.jsonl" 2> "$out/$profile.stderr"

@@ -255,31 +255,32 @@ void polzvec_almostuniform(polz *r, size_t len, const uint8_t seed[16], uint64_t
   size_t chunk,nblocks;
   aes128ctr_ctx aesctx;
 
-#if LOGQ%4 == 0
+#if LOGQ%8 == 0
   chunk = (4*4096/AES128CTR_BLOCKBYTES+LOGQ-1)/LOGQ*2*AES128CTR_BLOCKBYTES/N;
-#elif
-  chunk = (4096/AES128CTR_BLOCKBYTES+LOGQ-1)/LOGQ*8*AES128CTR_BLOCKBYTES/N;
+#else
+  /* The AVX unpacker ignores the unused random bits in the final block. */
+  chunk = 4096/(N*QBYTES);
 #endif
 
-  nblocks = chunk*N/AES128CTR_BLOCKBYTES*LOGQ/8;
+  nblocks = chunk*N*QBYTES/AES128CTR_BLOCKBYTES;
   aes128ctr_init(&aesctx,seed,nonce);
 
   while(len >= chunk) {
-    buf = (uint8_t*)r + chunk*(2*N*L - N*LOGQ/8);
+    buf = (uint8_t*)r + chunk*N*(2*L - QBYTES);
     aes128ctr_squeezeblocks(buf,nblocks,&aesctx);
     for(i=0;i<chunk;i++)
-      polz_bitunpack(&r[i],&buf[i*N*LOGQ/8]);
+      polz_bitunpack(&r[i],&buf[i*N*QBYTES]);
     len -= chunk;
     r += chunk;
   }
 
   if(len) {
-    nblocks = (len*N*LOGQ/8+AES128CTR_BLOCKBYTES-1)/AES128CTR_BLOCKBYTES;
+    nblocks = (len*N*QBYTES+AES128CTR_BLOCKBYTES-1)/AES128CTR_BLOCKBYTES;
     __attribute__((aligned(64)))
     uint8_t buf2[nblocks*AES128CTR_BLOCKBYTES];
     aes128ctr_squeezeblocks(buf2,nblocks,&aesctx);
     for(i=0;i<len;i++)
-      polz_bitunpack(&r[i],&buf2[i*N*LOGQ/8]);
+      polz_bitunpack(&r[i],&buf2[i*N*QBYTES]);
   }
 }
 

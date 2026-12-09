@@ -10,7 +10,7 @@
 #include "data48.c"
 #elif LOGQ == 56
 #include "data56.c"
-#elif LOGQ == 64
+#elif LOGQ == 64 || defined(SH_QOFF)
 #include "data64.c"
 #elif LOGQ == 72
 #include "data72.c"

@@ -1,29 +1,41 @@
 PROFILE ?= qp200
 MALICIOUS := qp200 qf200 partial200 plain1024
+SEMI_HONEST := semi_partial60 semi_plain62 semi_partial58_k200
 .DEFAULT_GOAL := all
 ROOT := ../..
 NIZK1 := $(ROOT)/third_party/nizk1
 NIZK2 := $(ROOT)/third_party/nizk2
 CC ?= gcc
 
-ifeq ($(PROFILE),semi_partial56)
-LOGQ = 56
-M = 33
-ELL = 35
+ifneq ($(filter $(PROFILE),$(SEMI_HONEST)),)
+ifeq ($(PROFILE),semi_partial60)
+LOGQ = 60
+M = 36
+ELL = 38
+SH_QOFF = 107
+SH_COM_SCALE = 21732
+SH_ONLINE_LOG = 18
+SH_EPOCH_LIMIT = 1024
+else ifeq ($(PROFILE),semi_plain62)
+LOGQ = 62
+M = 37
+ELL = 39
+SH_QOFF = 171
+SH_COM_SCALE = 21509
+SH_ONLINE_LOG = 20
+SH_EPOCH_LIMIT = 1024
+else
+LOGQ = 58
+M = 34
+ELL = 37
+SH_QOFF = 27
+SH_COM_SCALE = 22429
+SH_ONLINE_LOG = 16
+SH_EPOCH_LIMIT = 200
+endif
 BASE = 255
-CLIENT_VARIANT_FLAGS = -DSH_COM_SCALE=22919 -DSH_ONLINE_LOG=13
-KMSIS = 25
-M2 = 62
-SIGMA1 = 26
-SEED = 2
-OUTER_BASE = 32768
-FG_EXTRA = 2
-else ifeq ($(PROFILE),semi_plain64)
-LOGQ = 64
-M = 38
-ELL = 40
-BASE = 319
-CLIENT_VARIANT_FLAGS = -DSH_COM_SCALE=21290 -DSH_ONLINE_LOG=20
+CLIENT_VARIANT_FLAGS = -DLEOPARD_PROOF_FREE=1 -DSH_QOFF=$(SH_QOFF) \
+	-DSH_COM_SCALE=$(SH_COM_SCALE) -DSH_EPOCH_LIMIT=$(SH_EPOCH_LIMIT) -DSH_ONLINE_LOG=$(SH_ONLINE_LOG)
 KMSIS = 23
 M2 = 64
 SIGMA1 = 27
@@ -57,7 +69,7 @@ FG_EXTRA = 4
 PROFILE_FLAGS = -include $(NIZK2)/profile_$(PROFILE).h
 PROFILE_FLAGS += -DLEOPARD_SPLIT_PUBLIC_H=1
 else
-$(error PROFILE must be one of $(MALICIOUS), semi_partial56 or semi_plain64)
+$(error PROFILE must be one of $(MALICIOUS) $(SEMI_HONEST))
 endif
 
 COMMON_FLAGS = -std=c2x -O3 -march=native -mtune=native -fwrapv -fopenmp \
@@ -88,10 +100,10 @@ CORE = $(addprefix $(NIZK1)/src/core/,pack.c greyhound.c dachshund.c \
 	ntt.S invntt.S aesctr.c gaussian_lnp.c fips202.c randombytes.c cpucycles.c)
 FRONTEND = $(NIZK1)/client_inner.c $(NIZK1)/eta_table.h $(NIZK1)/client_outer.c \
 	$(wildcard $(NIZK1)/src/core/*.h $(NIZK1)/src/selector/*)
-COMMON_DEPS = common.h wire.h $(NIZK2)/commitment.h .build-config
+COMMON_DEPS = common.h wire.h $(NIZK2)/commitment.h $(wildcard $(NIZK1)/src/core/data*) .build-config
 
 .PHONY: all check check-client clean FORCE
-ifneq ($(filter $(PROFILE),semi_partial56 semi_plain64),)
+ifneq ($(filter $(PROFILE),$(SEMI_HONEST)),)
 all: semi-honest-bench
 else
 all: threshold-client threshold-server

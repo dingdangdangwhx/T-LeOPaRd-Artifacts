@@ -74,9 +74,12 @@ static void aggregate_init(aggregate_statement *st,polymat_t A,polyvec_t t) {
       poly_ptr a=polymat_get_elem(A,COM_ROWS+i,WIT_KEY_OFF+j);
       poly_fromcrt(a); poly_set(spolyvec_insert_elem(v,2*(WIT_KEY_OFF+j)),a);
     }
-    int_set_i64(poly_get_coeff(spolyvec_insert_elem(v,2*(WIT_ES_OFF+i)),0),1);
-    if(i>=M+N)
-      int_set_i64(poly_get_coeff(spolyvec_insert_elem(v,2*(WIT_ES_OFF+i+H)),0),DECOMP_BASE);
+    poly_set_one(spolyvec_insert_elem(v,2*(WIT_ES_OFF+i)));
+    if(i>=M+N) {
+      poly_ptr digit=spolyvec_insert_elem(v,2*(WIT_ES_OFF+i+H));
+      poly_set_zero(digit);
+      int_set_i64(poly_get_coeff(digit,0),DECOMP_BASE);
+    }
     spolyvec_sort(v); st->t[z]=polyvec_get_elem(t,COM_ROWS+i);
   }
 }

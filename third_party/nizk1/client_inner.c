@@ -264,6 +264,8 @@ enum {
 #if !LEOPARD_PROOF_FREE
 _Static_assert(((LOGQ == 56 && UMC_MODP == 16381) || (LOGQ == 64 && UMC_MODP == 65437))
                && UMC_N == 14 && UMC_K == 14, "unsupported compact lifting parameters");
+#elif defined(SH_QOFF)
+_Static_assert(LOGQ == 58 || LOGQ == 60 || LOGQ == 62, "unsupported proof-free CRT profile");
 #else
 _Static_assert(LOGQ == 56 || LOGQ == 64, "unsupported proof-free profile");
 #endif

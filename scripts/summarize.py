@@ -14,8 +14,8 @@ PROFILES = {
     "qf200": ("Malicious", "Plain", 56, 34, 35, 23, 200),
     "partial200": ("Malicious", "Partial", 64, 39, 40, 30, 200),
     "plain1024": ("Malicious", "Plain", 64, 39, 40, 29, 1024),
-    "semi_partial56": ("Semi-honest", "Partial", 56, 33, 35, 32, 1),
-    "semi_plain64": ("Semi-honest", "Plain", 64, 38, 40, 32, 1),
+    "semi_partial60": ("Semi-honest", "Partial", 60, 36, 38, 32, 1024),
+    "semi_plain62": ("Semi-honest", "Plain", 62, 37, 39, 32, 1024),
 }
 
 
@@ -48,8 +48,10 @@ def semi_runs(path, expected):
         if (row["correctness"], row["quorums"], row["proofs_executed"], row["key_components"]) != (
                 "PASS", 3, 0, "ternary"):
             raise ValueError(f"proof-free correctness failed: {path.name}")
-        if (row["logq"], row["m"], row["ell"]) != expected[2:5]:
+        if (row["logq"], row["m"], row["ell"]) != expected[2:5] or row["epoch_limit"] != expected[6]:
             raise ValueError(f"unexpected profile: {path.name}")
+        if row["epoch_uses_per_server"] != 2:
+            raise ValueError(f"expected all quorum checks to reuse one epoch: {path.name}")
         if len(row["seconds"]) != len(ALGORITHMS) or len(row["bytes"]) != len(ALGORITHMS):
             raise ValueError("incomplete proof-free measurements")
         if any(not math.isfinite(x) or x < 0 for x in row["seconds"] + row["bytes"]):
@@ -57,8 +59,12 @@ def semi_runs(path, expected):
     results = []
     for row in rows:
         message_bytes = dict(zip(ALGORITHMS, row["bytes"]))
+        request_bytes = dict(zip(("Cx", "mask commitment", "metadata"), row["request_parts"]))
+        if sum(request_bytes.values()) != message_bytes["Request"]:
+            raise ValueError(f"proof-free request byte accounting mismatch: {path.name}")
         results.append({"correctness": "PASS", "seconds": dict(zip(ALGORITHMS, row["seconds"])),
                         "bytes": message_bytes,
+                        "request_bytes": request_bytes,
                         "request_seconds": dict(zip(("fast core", "selector matrices", "load mask", "chain", "Cx"),
                                                      row["request_breakdown"]))})
     return results
@@ -91,9 +97,11 @@ def main():
                           "m": info[3], "ell": info[4], "kappa": info[5], "K": info[6], "correctness": "PASS",
                           "mean": aggregate(rows), "runs": rows, "id": name}
 
-    scope = ("BlindEval: per-server mean, independent request verification, sequential server proofs. "
-             "Finalize: client-side parallel verification within the total thread budget. "
+    scope = ("BlindEval: per-server mean. Malicious BlindEval independently verifies the request "
+             "and runs server proofs sequentially. Finalize verifies replies in parallel within the thread budget. "
              "Request: one message including the fresh commitment. PreProc: one server, one epoch, unamortized. "
+             "Semi-honest timings include bit packing and decoding of online messages. "
+             "Correctness checks reuse the epoch across all three quorums; online timings count one request. "
              "Malicious timings use fresh randomness and rejection batch size 8, including all attempts. "
              "KB: 1024 bytes; no transport framing.")
     summary = {"runs": count, "warmups": 1, "scope": scope, "profiles": profiles}

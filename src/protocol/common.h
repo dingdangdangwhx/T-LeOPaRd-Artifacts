@@ -14,11 +14,16 @@
 #endif
 #endif
 
-#if NIZK2_SMALL_COMMITMENT && LEOPARD_LOGQ != 56 && LEOPARD_LOGQ != 64
+#if NIZK2_SMALL_COMMITMENT && !defined(SH_QOFF) && LEOPARD_LOGQ != 56 && LEOPARD_LOGQ != 64
 #error "Unsupported proof ring"
 #endif
 
-#if LEOPARD_LOGQ == 48
+#if defined(SH_QOFF)
+#if !LEOPARD_PROOF_FREE
+#error "Fine moduli are enabled only for the proof-free benchmark"
+#endif
+#define LEOPARD_MOD_Q ((UINT64_C(1) << LEOPARD_LOGQ) - SH_QOFF)
+#elif LEOPARD_LOGQ == 48
 #define LEOPARD_MOD_Q 281474976710597LL
 #elif LEOPARD_LOGQ == 56
 #define LEOPARD_MOD_Q 72057594037927909LL
